@@ -470,17 +470,20 @@ window.HomeOrganizerSetData=async next=>{
 // Export a complete local backup, including photos stored separately in IndexedDB.
 async function exportBackup(){
  try{
-  const refs=[...data.items,...data.locations].map(x=>x.photo).filter(Boolean);
+  const copy=JSON.parse(JSON.stringify(data));
   const photos={};
-  for(const ref of refs){
+  let missingPhotos=0;
+  for(const entry of [...copy.items,...copy.locations]){
+   const ref=entry.photo;
+   if(!ref)continue;
    if(String(ref).startsWith('data:'))photos[ref]=ref;
    else if(String(ref).startsWith('photo:')){
     const value=await getPhoto(ref);
-    if(!value)throw new Error('写真データが見つかりません: '+ref);
+    if(!value){missingPhotos++;entry.photo=null;continue;}
     photos[ref]=value;
    }
   }
-  const payload={format:'home-organizer-backup',version:1,exportedAt:new Date().toISOString(),data:JSON.parse(JSON.stringify(data)),photos};
+  const payload={format:'home-organizer-backup',version:1,exportedAt:new Date().toISOString(),data:copy,photos};
   const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');
@@ -488,7 +491,7 @@ async function exportBackup(){
   a.download='home-organizer-backup-'+new Date().toISOString().slice(0,10)+'.json';
   document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
-  showToast('バックアップを書き出しました。');
+  showToast(missingPhotos?('バックアップを書き出しました。写真データが見つからなかった '+missingPhotos+' 件は、写真なしで書き出しました。'):'バックアップを書き出しました。');
  }catch(e){
   console.error('Backup export failed',e);
   showToast('バックアップに失敗しました。写真の保存状態を確認してください。');
